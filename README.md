@@ -20,10 +20,12 @@ Messages are saved in Supabase with membership policies. The group owner can rem
 
 1. Create a search API key at https://app.tavily.com/.
 2. Add `TAVILY_API_KEY` in Vercel Settings > Environment Variables (server only, never prefix with VITE_). Redeploy.
-3. Sign in to Ninaivu+ and open Shop. Enter exact tablet name, printed strength and total purchase quantity. The server searches approved Indian pharmacy domains for matching product pages and reputable sources for general uses.
-4. Without the search service, a small previously verified Paracetamol/ParaCIP 500 mg example can display direct links. Other medicines require search access. No product links are fabricated and there is no generic search-page redirect. A product match is not a recommendation to switch brands. Check exact brand, formulation, strength, prescription, availability and current price. Manual price comparison is available only for verified identical products and quantities. No live price or stock claim is made. Do not enter private health details in Shop.
+3. Open Shop. No family login or Supabase setup is required for medicine search. Enter the exact tablet name (including SR/XR or other formulation if it appears on the pack), printed strength and total purchase quantity. Single strengths in mg, mcg, g or IU and combinations with each unit are supported.
+4. The server searches Tata 1mg, PharmEasy and Apollo Pharmacy for direct product pages and reputable medical sources for general uses. Product titles, explicit ingredient/strength evidence and formulation are checked; ambiguous or unmatched results are not shown. Generic ingredient matches may be different brands, so confirm the exact prescribed brand with your pharmacist.
+5. If the live search key is unavailable, a previously verified catalogue covers 11 common tablet products and multiple pharmacy links, including Dolo, Cetzine, Glycomet, Amlong, Atorva, Pantocid, Thyronorm, Brufen, Telma and Augmentin Duo. This catalogue is not a complete list of medicines. Other medicines need live search. Links are not a guarantee of current stock, price or availability. No product links are fabricated and there is no generic search-page redirect.
 
-The search endpoint authenticates users and applies a best-effort per-process request limit. A production public launch should add a durable rate limit and usage budget.
+Check exact brand, active ingredients, formulation, strength, prescription, availability and current price. Manual comparison is only for the identical product and quantity. No medical advice or dosage recommendations are provided. Do not enter private health details in Shop. The server keeps the search key private and uses a best-effort per-client and overall request limit, plus a short result cache. For public production use, configure durable rate limits and a provider usage budget.
+
 
 To hear alarms, open Voice and enable alarm sound for the current session. Record a custom voice or use the default system voice. At a due time, the alarm displays and plays a tone followed by the selected voice when the active browser allows playback. Background or closed-app alarms are not available.
 

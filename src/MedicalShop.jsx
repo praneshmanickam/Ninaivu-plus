@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { SendIcon } from './FamilyChat'
-import { catalog, parseStrength, validName } from '../shared/medicineSearch'
+import { catalog, orderProducts, parseStrength, validName } from '../shared/medicineSearch'
 
 const welcome = 'Which tablet would you like to buy? Enter the exact medicine name from the pack or prescription.'
-const question = 'What strength is printed on your pack or prescription (for example 500 mg)? I cannot choose your dose.'
+const question = 'What strength is printed on your pack or prescription? Enter each strength with its unit, for example 500 mg or 500 mg + 125 mg. I cannot choose your dose.'
 const amount = 'How many tablets do you need to purchase? This is the total purchase quantity, not the number to take.'
 const statusText = {
-  setup: 'Live pharmacy search is not connected yet.',
-  signin: 'Sign in to search more pharmacy product pages.',
+  setup: 'Live pharmacy search needs the administrator to add a search API key. Showing saved matches if available.',
   unavailable: 'Live pharmacy search is unavailable. Try again later.',
   limit: 'Search limit reached. Please wait a minute.',
   offline: 'Live pharmacy search is unavailable.'
 }
 
-export default function MedicalShop({ medicines, onSetup, auth, go }) {
+export default function MedicalShop({ medicines, onSetup }) {
   const [messages, setMessages] = useState([{ role: 'guide', text: welcome }])
   const [stage, setStage] = useState('name')
   const [name, setName] = useState('')
@@ -43,11 +42,11 @@ export default function MedicalShop({ medicines, onSetup, auth, go }) {
     append(String(count), 'Checking matching product pages for ' + name + ', ' + strength + '…')
     let data = { ...catalog(name, strength), status: 'offline' }
     try {
-      const response = await fetch('/api/medicine-search', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth.session ? { Authorization: 'Bearer ' + auth.session.access_token } : {}) }, body: JSON.stringify({ name, strength, quantity: count }), signal: AbortSignal.timeout(24000) })
+      const response = await fetch('/api/medicine-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, strength, quantity: count }), signal: AbortSignal.timeout(24000) })
       if (response.ok && response.headers.get('content-type')?.includes('application/json')) data = await response.json()
     } catch {}
     if (run !== operation.current) return
-    setResults(data)
+    setResults({ ...data, products: orderProducts(data.products, count) })
     append(null, data.use ? data.use.text : 'I could not verify the general use of this exact medicine. Check with a pharmacist.')
     append(null, data.products.length ? 'Matching product pages are below. Check the exact brand, strength and pack size before buying.' : 'No matching product page could be verified. I will not send you to an unrelated product or a search page.')
     setBusy(false)
@@ -60,7 +59,7 @@ export default function MedicalShop({ medicines, onSetup, auth, go }) {
     if (stage === 'name') { choose(value); return }
     if (stage === 'strength') {
       const parsed = parseStrength(value)
-      if (!parsed) { append(value, 'Enter the exact strength printed on the pack, with mg, mcg or g. For combination medicines, confirm details with your pharmacist.'); return }
+      if (!parsed) { append(value, 'Enter the printed strength with mg, mcg, g or IU. For combination tablets, enter all strengths, e.g. 500 mg + 125 mg.'); return }
       setStrength(parsed); setStage('quantity'); append(value, amount); return
     }
     if (stage === 'quantity') {
@@ -72,7 +71,7 @@ export default function MedicalShop({ medicines, onSetup, auth, go }) {
   const checked = Object.entries(prices).filter(([, p]) => p.confirmed && Number(p.total) > 0)
   const low = checked.length > 1 ? Math.min(...checked.map(([, p]) => Number(p.total))) : null
   return <div className="shop-chat stack">
-    <div className="shop-heading"><h1 className="title-lg">Medical Shop</h1><p className="muted-note">Find exact tablet product pages.</p></div>
+    <div className="shop-heading"><h1 className="title-lg">Medical Shop</h1><p className="muted-note">Search by any tablet name and printed strength.</p></div>
     <section className="chat-panel" aria-label="Medicine shopping chat">
       <div className="chat-history shop-history" ref={history} role="log" aria-live="polite">{messages.map((message, i) => <div className={'chat-bubble ' + message.role} key={i}>{message.text}</div>)}</div>
       {stage === 'name' && medicines.length > 0 && <label className="form-field"><span>Choose a saved medicine</span><select className="input" value="" onChange={e => { const med = medicines.find(m => m.id === e.target.value); if (med) choose(med.name) }}><option value="">Select medicine</option>{medicines.map(m => <option key={m.id} value={m.id}>{m.name} {m.strength}</option>)}</select></label>}
@@ -84,10 +83,9 @@ export default function MedicalShop({ medicines, onSetup, auth, go }) {
       <h2 className="title-md break">{name} · {strength}</h2><p className="meta">Requested purchase quantity: {quantity} tablets</p>
       {results.use && <a className="quote-source" href={results.use.url} target="_blank" rel="noopener noreferrer">General use source: {results.use.source}</a>}
       {statusText[results.status] && <p className="muted-note">{statusText[results.status]}</p>}
-      {results.status === 'signin' && <button className="btn" onClick={() => go('/login')}>Sign in for live search</button>}
-      {results.cached && <p className="muted-note">Previously verified product links. Current stock and prices are not checked.</p>}
+      {results.cached && <p className="muted-note">Some links are previously verified listings. Current stock and prices are not checked.</p>}
       {results.products.map(product => <div key={product.url} className="product-card stack">
-        <div><div className="title-sm">{product.store}</div><p className="break">{product.title}</p>{product.brandNote && <p className="meta">{product.brandNote}. Confirm the brand on your prescription.</p>}<p className="meta">{product.pack ? 'Listed pack: ' + product.pack + ' tablets. Adjust pack quantity on the retailer page.' : 'Pack quantity not verified. Check on product page.'}</p></div>
+        <div><div className="title-sm">{product.store}</div><p className="break">{product.title}</p><p className="meta">{product.cached ? 'Saved product link' : 'Web search match'}</p>{product.brandNote && <p className="meta">{product.brandNote}. Confirm the brand on your prescription.</p>}<p className="meta">{product.pack ? 'Listed pack: ' + product.pack + ' tablets. Adjust pack quantity on the retailer page.' : 'Pack quantity not verified. Check on product page.'}</p></div>
         <a className="btn btn-primary" href={product.url} target="_blank" rel="noopener noreferrer">Open product page</a>
         <details><summary>Compare checked price</summary><div className="stack member-list"><label className="form-field"><span>Final price (₹) for {quantity} tablets</span><input className="input" type="number" min="0.01" step="0.01" value={prices[product.url]?.total || ''} onChange={e => setPrices(old => ({ ...old, [product.url]: { total: e.target.value, confirmed: false } }))} /></label><label className="quote-check"><input type="checkbox" checked={!!prices[product.url]?.confirmed} disabled={!(Number(prices[product.url]?.total) > 0)} onChange={e => setPrices(old => ({ ...old, [product.url]: { ...old[product.url], confirmed: e.target.checked } }))} /><span>I checked the identical brand, strength, formulation, quantity and final price including delivery.</span></label>{prices[product.url]?.confirmed && Number(prices[product.url].total) === low && <span className="badge lowest-price">Lowest entered price</span>}</div></details>
       </div>)}
