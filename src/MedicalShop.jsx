@@ -1,119 +1,101 @@
 import { useEffect, useRef, useState } from 'react'
+import { SendIcon } from './FamilyChat'
+import { catalog, parseStrength, validName } from '../shared/medicineSearch'
 
-const stores = [
-  { id: '1mg', name: 'Tata 1mg', url: 'https://www.1mg.com/' },
-  { id: 'apollo', name: 'Apollo Pharmacy', url: 'https://www.apollopharmacy.in/search-medicines' },
-  { id: 'medplus', name: 'MedPlus Mart', url: 'https://play.google.com/store/apps/details?id=com.medplus.mobile.android' }
-]
-const initialMessage = 'Which tablet would you like to check? Enter the exact name and strength printed on the pack, or select a saved medicine.'
-const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value)
+const welcome = 'Which tablet would you like to buy? Enter the exact medicine name from the pack or prescription.'
+const question = 'What strength is printed on your pack or prescription (for example 500 mg)? I cannot choose your dose.'
+const amount = 'How many tablets do you need to purchase? This is the total purchase quantity, not the number to take.'
+const statusText = {
+  setup: 'Live pharmacy search is not connected yet.',
+  signin: 'Sign in to search more pharmacy product pages.',
+  unavailable: 'Live pharmacy search is unavailable. Try again later.',
+  limit: 'Search limit reached. Please wait a minute.',
+  offline: 'Live pharmacy search is unavailable.'
+}
 
-export default function MedicalShop({ medicines, onSetup, notify }) {
-  const [messages, setMessages] = useState([{ role: 'guide', text: initialMessage }])
+export default function MedicalShop({ medicines, onSetup, auth, go }) {
+  const [messages, setMessages] = useState([{ role: 'guide', text: welcome }])
+  const [stage, setStage] = useState('name')
+  const [name, setName] = useState('')
+  const [strength, setStrength] = useState('')
   const [input, setInput] = useState('')
-  const [medicine, setMedicine] = useState(null)
-  const [quantity, setQuantity] = useState(10)
-  const [quotes, setQuotes] = useState({})
-  const [editing, setEditing] = useState({})
-  const [confirmations, setConfirmations] = useState({})
-  const [sourceLinks, setSourceLinks] = useState({})
-  const chatEnd = useRef(null)
-  useEffect(() => { if (messages.length > 1) chatEnd.current?.scrollIntoView({ block: 'nearest' }) }, [messages])
-  const append = (user, reply) => setMessages(old => [...old, { role: 'user', text: user }, { role: 'guide', text: reply }].slice(-30))
-  const clearQuotes = () => { setQuotes({}); setEditing({}); setConfirmations({}); setSourceLinks({}) }
-  const chooseMedicine = (name, source) => {
-    const value = name.trim()
-    if (!value) return
-    setMedicine({ name: value, rx: source?.rx, stock: source?.stock })
-    clearQuotes()
-    append(value, 'I can help you check the tablet’s published information and compare the same product across pharmacy shops. Open the sources below, check the exact brand, strength, formulation and number of units, then enter the final price you see.')
+  const [quantity, setQuantity] = useState(0)
+  const [results, setResults] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [prices, setPrices] = useState({})
+  const [copyStatus, setCopyStatus] = useState('')
+  const history = useRef(null)
+  const operation = useRef(0)
+  useEffect(() => () => { operation.current++ }, [])
+  useEffect(() => { if (history.current) history.current.scrollTop = history.current.scrollHeight }, [messages, busy])
+  const append = (user, guide) => setMessages(old => [...old, ...(user ? [{ role: 'user', text: user }] : []), ...(guide ? [{ role: 'guide', text: guide }] : [])])
+  const reset = () => {
+    operation.current++; setMessages([{ role: 'guide', text: welcome }]); setStage('name'); setName(''); setStrength(''); setInput(''); setQuantity(0); setResults(null); setBusy(false); setPrices({}); setCopyStatus('')
+  }
+  const choose = value => {
+    const cleaned = value.trim().replace(/^(?:find|search for|buy|price of|details of)\s+/i, '').replace(/\?$/, '').trim()
+    if (!validName(cleaned)) { append(value, 'Please enter only the tablet name. For dose or treatment questions, contact a doctor or pharmacist.'); return }
+    setName(cleaned); setStage('strength'); setInput(''); append(cleaned, question)
+  }
+  const lookup = async (count) => {
+    const run = ++operation.current
+    setBusy(true); setStage('done'); setQuantity(count); setPrices({}); setResults(null)
+    append(String(count), 'Checking matching product pages for ' + name + ', ' + strength + '…')
+    let data = { ...catalog(name, strength), status: 'offline' }
+    try {
+      const response = await fetch('/api/medicine-search', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth.session ? { Authorization: 'Bearer ' + auth.session.access_token } : {}) }, body: JSON.stringify({ name, strength, quantity: count }), signal: AbortSignal.timeout(24000) })
+      if (response.ok && response.headers.get('content-type')?.includes('application/json')) data = await response.json()
+    } catch {}
+    if (run !== operation.current) return
+    setResults(data)
+    append(null, data.use ? data.use.text : 'I could not verify the general use of this exact medicine. Check with a pharmacist.')
+    append(null, data.products.length ? 'Matching product pages are below. Check the exact brand, strength and pack size before buying.' : 'No matching product page could be verified. I will not send you to an unrelated product or a search page.')
+    setBusy(false)
+  }
+  const submit = e => {
+    e.preventDefault()
+    const value = input.trim()
+    if (!value || busy || stage === 'done') return
     setInput('')
-  }
-  const send = event => {
-    event.preventDefault()
-    const text = input.trim()
-    if (!text) return
-    if (/\b(can i take|should i take|which (medicine|tablet)|how (much|many).*take|dose for|treat|cure|diagnos|substitut|alternative)\b/i.test(text)) {
-      append(text, 'I cannot recommend medicines, change doses, or suggest substitutes. Please confirm the prescribed tablet with your doctor or pharmacist. I can help check its published product page and compare the identical product.')
-      setInput(''); return
+    if (stage === 'name') { choose(value); return }
+    if (stage === 'strength') {
+      const parsed = parseStrength(value)
+      if (!parsed) { append(value, 'Enter the exact strength printed on the pack, with mg, mcg or g. For combination medicines, confirm details with your pharmacist.'); return }
+      setStrength(parsed); setStage('quantity'); append(value, amount); return
     }
-    if (medicine && /^(compare( prices)?|price|prices|cheapest|tablet details|details|information|help|refill)$/i.test(text)) {
-      append(text, 'Use the pharmacy and medicine-information links below. Prices must be checked at checkout for your location. I only compare the final amounts you enter.')
-      setInput(''); return
+    if (stage === 'quantity') {
+      const count = /^(\d{1,3})(?:\s+tablets?)?$/i.exec(value)
+      if (!count || Number(count[1]) < 1) { append(value, 'Enter a whole number from 1 to 999 for the total tablets you want to purchase.'); return }
+      lookup(Number(count[1]))
     }
-    const exact = text.replace(/^(?:tell me (?:about|the price of)|details (?:of|about)|what is|price of|compare prices? (?:of|for)|find|search for|check)\s+/i, '').replace(/\?$/, '').trim()
-    const saved = medicines.find(m => [m.name, (m.name + ' ' + (m.strength || '')).trim()].some(n => n.toLowerCase() === exact.toLowerCase()))
-    chooseMedicine(saved ? (saved.name + ' ' + (saved.strength || '')).trim() : exact, saved)
   }
-  const changeQuantity = value => {
-    const count = Math.max(1, Math.min(999, Number(value) || 1))
-    if (count !== quantity) { setQuantity(count); clearQuotes() }
-  }
-  const recordQuote = (event, store) => {
-    event.preventDefault()
-    const total = Number(editing[store.id])
-    if (!Number.isFinite(total) || total <= 0 || !confirmations[store.id]) return
-    let source = ''
-    if (sourceLinks[store.id]?.trim()) {
-      try {
-        const url = new URL(sourceLinks[store.id].trim())
-        const domain = { '1mg': '1mg.com', apollo: 'apollopharmacy.in', medplus: 'medplusmart.com' }[store.id]
-        if (url.protocol !== 'https:' || (url.hostname !== domain && !url.hostname.endsWith('.' + domain))) throw new Error('Invalid source')
-        source = url.href
-      } catch { notify('Use a valid HTTPS product link from ' + store.name); return }
-    }
-    setQuotes(old => ({ ...old, [store.id]: { total, checkedAt: Date.now(), quantity, medicineName: medicine.name, source } }))
-    notify(store.name + ' price recorded')
-  }
-  const rows = stores.filter(s => quotes[s.id]).map(s => ({ ...s, ...quotes[s.id] })).sort((a, b) => a.total - b.total)
-  const lowest = rows.length > 1 ? rows[0].total : null
-  const copy = async text => {
-    try { await navigator.clipboard.writeText(text); notify('Copied') }
-    catch { notify('Copy unavailable. Select the text and copy it.') }
-  }
+  const checked = Object.entries(prices).filter(([, p]) => p.confirmed && Number(p.total) > 0)
+  const low = checked.length > 1 ? Math.min(...checked.map(([, p]) => Number(p.total))) : null
   return <div className="shop-chat stack">
-    <div className="shop-heading"><h1 className="title-lg">Medical Shop</h1><p className="muted-note">Tablet information and price comparison</p></div>
-    <section className="chat-panel" aria-label="Medicine lookup chat">
-      <div className="chat-history" role="log" aria-live="polite">
-        {messages.map((m, i) => <div key={i} className={'chat-bubble ' + m.role}>{m.text}</div>)}
-        <div ref={chatEnd} />
-      </div>
-      {medicines.length > 0 && <label className="form-field saved-med-select"><span>Saved medicines</span><select className="input" aria-label="Choose saved medicine" value="" onChange={e => { const m = medicines.find(x => x.id === e.target.value); if (m) chooseMedicine((m.name + ' ' + (m.strength || '')).trim(), m) }}><option value="">Select a medicine</option>{medicines.map(m => <option key={m.id} value={m.id}>{m.name} {m.strength}</option>)}</select></label>}
-      <form className="chat-composer" onSubmit={send}><input aria-label="Medicine chat message" placeholder="Type medicine name…" maxLength={180} value={input} onChange={e => setInput(e.target.value)} /><button type="submit" className="chat-send" disabled={!input.trim()} aria-label="Send medicine message"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg></button></form>
+    <div className="shop-heading"><h1 className="title-lg">Medical Shop</h1><p className="muted-note">Find exact tablet product pages.</p></div>
+    <section className="chat-panel" aria-label="Medicine shopping chat">
+      <div className="chat-history shop-history" ref={history} role="log" aria-live="polite">{messages.map((message, i) => <div className={'chat-bubble ' + message.role} key={i}>{message.text}</div>)}</div>
+      {stage === 'name' && medicines.length > 0 && <label className="form-field"><span>Choose a saved medicine</span><select className="input" value="" onChange={e => { const med = medicines.find(m => m.id === e.target.value); if (med) choose(med.name) }}><option value="">Select medicine</option>{medicines.map(m => <option key={m.id} value={m.id}>{m.name} {m.strength}</option>)}</select></label>}
+      {stage !== 'done' && <form className="chat-composer" onSubmit={submit}><input aria-label="Medicine chat message" placeholder={stage === 'name' ? 'Medicine name…' : stage === 'strength' ? 'Printed strength…' : 'Total purchase quantity…'} inputMode={stage === 'quantity' ? 'numeric' : 'text'} maxLength={100} value={input} onChange={e => setInput(e.target.value)} /><button type="submit" className="chat-send" disabled={!input.trim()} aria-label="Send medicine message"><SendIcon /></button></form>}
+      {busy && <p className="muted-note" role="status">Looking for product pages…</p>}
+      {stage !== 'name' && <button className="btn btn-sm" onClick={reset}>Find another tablet</button>}
     </section>
-    {medicine ? <>
-      <section className="card stack">
-        <div className="row"><h2 className="title-md break">{medicine.name}</h2>{medicine.rx && <span className="badge">Rx</span>}</div>
-        {medicine.stock !== undefined && <p className="meta">Your saved stock: {medicine.stock}</p>}
-        <h3 className="title-sm">Tablet information</h3>
-        <p className="muted-note">Check the exact branded product page. For uses, side effects and precautions, look up the active ingredient printed on the pack. Do not change the medicine or dose without your doctor or pharmacist.</p>
-        <button className="btn" onClick={() => copy(medicine.name)}>Copy medicine name</button>
-        <a className="btn" href="https://www.1mg.com/" target="_blank" rel="noopener noreferrer">Search Tata 1mg for details</a>
-        <a className="btn" href="https://medlineplus.gov/druginformation.html" target="_blank" rel="noopener noreferrer">Medicine information (MedlinePlus)</a>
-      </section>
-      <section className="card stack">
-        <h2 className="title-md">Compare pharmacy prices</h2>
-        <p className="muted-note">Enter the final checkout amount, including delivery, for the identical medicine and quantity. Prices are checked by you, not fetched automatically.</p>
-        <label className="form-field"><span>Required tablet quantity</span><input className="input" type="number" min="1" max="999" step="1" value={quantity} onChange={e => changeQuantity(e.target.value)} /></label>
-        {stores.map(store => <form className="quote-card stack" key={store.id} onSubmit={e => recordQuote(e, store)}>
-          <div className="row"><strong className="title-sm">{store.name}</strong>{quotes[store.id] && <span className="badge">Recorded</span>}</div>
-          <a className="btn btn-sm" href={store.url} target="_blank" rel="noopener noreferrer">Open pharmacy {store.id === 'medplus' ? 'app' : 'website'}</a>
-          <label className="form-field"><span>Final price (₹) for {quantity} tablets</span><input className="input" type="number" min="0.01" max="999999" step="0.01" placeholder="Enter checked price" value={editing[store.id] ?? ''} onChange={e => { setEditing(old => ({ ...old, [store.id]: e.target.value })); setConfirmations(old => ({ ...old, [store.id]: false })); setQuotes(old => { const next = { ...old }; delete next[store.id]; return next }) }} required /></label>
-          <label className="form-field"><span>Product page link (optional)</span><input className="input" type="url" placeholder="https://…" value={sourceLinks[store.id] ?? ''} onChange={e => { setSourceLinks(old => ({ ...old, [store.id]: e.target.value })); setQuotes(old => { const next = { ...old }; delete next[store.id]; return next }) }} /></label>
-          <label className="quote-check"><input type="checkbox" checked={!!confirmations[store.id]} onChange={e => { setConfirmations(old => ({ ...old, [store.id]: e.target.checked })); if (!e.target.checked) setQuotes(old => { const next = { ...old }; delete next[store.id]; return next }) }} /><span>I checked the same brand, strength, formulation, quantity and final delivery cost.</span></label>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!confirmations[store.id] || !(Number(editing[store.id]) > 0)}>Record price</button>
-        </form>)}
-      </section>
-      <section className="card stack" aria-label="Checked price results">
-        <h2 className="title-md">Price comparison</h2>
-        {!rows.length && <p className="muted-note">No prices recorded. Check a pharmacy site and enter its total.</p>}
-        {rows.length === 1 && <p className="muted-note">Add another checked price to compare.</p>}
-        {rows.map(row => <div className={'price-result ' + (row.total === lowest ? 'best' : '')} key={row.id}><div><strong>{row.name}</strong><div className="meta">Checked by you · {new Date(row.checkedAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}</div>{row.source && <a className="quote-source" href={row.source} target="_blank" rel="noopener noreferrer">Checked product page</a>}{row.total === lowest && <span className="badge lowest-price">Lowest entered price</span>}</div><strong className="tabular">{money(row.total)}</strong></div>)}
-        <p className="muted-note">Prices can change. Confirm availability and price at checkout. Prescription medicines need a valid prescription where required.</p>
-      </section>
-      <section className="card stack"><h2 className="title-md">Refill request</h2><p className="muted-note">I need to refill {medicine.name}, quantity {quantity}. Please confirm availability and final price.{medicine.rx ? ' I will provide a valid prescription.' : ''}</p><button className="btn" onClick={() => copy('Refill request: ' + medicine.name + ', quantity ' + quantity + '. Please confirm availability and final price.')}>Copy refill request</button></section>
-      <button className="btn" onClick={() => { setMedicine(null); setMessages([{ role: 'guide', text: initialMessage }]); setInput(''); clearQuotes() }}>Check another tablet</button>
-    </> : <p className="muted-note">Type a tablet name to continue. No medical advice or live prices are generated.</p>}
-    {!medicines.length && <button className="btn" onClick={onSetup}>Add saved medicine</button>}
+    {results && <section className="card stack" aria-label="Matching pharmacy product pages">
+      <h2 className="title-md break">{name} · {strength}</h2><p className="meta">Requested purchase quantity: {quantity} tablets</p>
+      {results.use && <a className="quote-source" href={results.use.url} target="_blank" rel="noopener noreferrer">General use source: {results.use.source}</a>}
+      {statusText[results.status] && <p className="muted-note">{statusText[results.status]}</p>}
+      {results.status === 'signin' && <button className="btn" onClick={() => go('/login')}>Sign in for live search</button>}
+      {results.cached && <p className="muted-note">Previously verified product links. Current stock and prices are not checked.</p>}
+      {results.products.map(product => <div key={product.url} className="product-card stack">
+        <div><div className="title-sm">{product.store}</div><p className="break">{product.title}</p>{product.brandNote && <p className="meta">{product.brandNote}. Confirm the brand on your prescription.</p>}<p className="meta">{product.pack ? 'Listed pack: ' + product.pack + ' tablets. Adjust pack quantity on the retailer page.' : 'Pack quantity not verified. Check on product page.'}</p></div>
+        <a className="btn btn-primary" href={product.url} target="_blank" rel="noopener noreferrer">Open product page</a>
+        <details><summary>Compare checked price</summary><div className="stack member-list"><label className="form-field"><span>Final price (₹) for {quantity} tablets</span><input className="input" type="number" min="0.01" step="0.01" value={prices[product.url]?.total || ''} onChange={e => setPrices(old => ({ ...old, [product.url]: { total: e.target.value, confirmed: false } }))} /></label><label className="quote-check"><input type="checkbox" checked={!!prices[product.url]?.confirmed} disabled={!(Number(prices[product.url]?.total) > 0)} onChange={e => setPrices(old => ({ ...old, [product.url]: { ...old[product.url], confirmed: e.target.checked } }))} /><span>I checked the identical brand, strength, formulation, quantity and final price including delivery.</span></label>{prices[product.url]?.confirmed && Number(prices[product.url].total) === low && <span className="badge lowest-price">Lowest entered price</span>}</div></details>
+      </div>)}
+      <p className="muted-note">Confirm exact formulation, price, stock and any prescription requirement at checkout. Do not change your prescribed medicine or dose.</p>
+      <button className="btn btn-sm" onClick={async () => { try { await navigator.clipboard.writeText('Refill request: ' + name + ', ' + strength + ', ' + quantity + ' tablets. Please confirm exact product, availability and final price.'); setCopyStatus('Refill request copied.') } catch { setCopyStatus('Could not copy. Please try again.') } }}>Copy refill request</button>
+      {copyStatus && <p className="meta" role="status">{copyStatus}</p>}
+      {!results.products.length && <button className="btn" onClick={() => lookup(quantity)}>Try again</button>}
+    </section>}
+    {!medicines.length && stage === 'name' && <button className="btn" onClick={onSetup}>Add saved medicine</button>}
   </div>
 }

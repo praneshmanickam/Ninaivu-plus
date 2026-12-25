@@ -843,3 +843,20 @@ a { text-decoration: none; color: inherit; }
 .viewport { min-height: 0; overflow-y: auto; }
 
 .quote-source { display: block; color: #184D38; text-decoration: underline; font-size: 12px; margin-top: 4px; }
+
+.family-chat { padding: 0; overflow: hidden; gap: 0; }
+.family-chat-header { background: #184D38; padding: 16px; color: #fff; }
+.family-chat-header .meta { color: #D2EADF; }
+.family-history { height: clamp(210px, 36dvh, 360px); max-height: 360px; background: #F6F7F6; padding: 14px; }
+.family-chat .chat-composer { margin: 10px; }
+.family-chat details { margin: 0 12px 12px; }
+.chat-author { display: block; font-size: 12px; margin-bottom: 4px; }
+.chat-time { display: block; font-size: 10px; opacity: .8; text-align: right; margin-top: 5px; }
+.chat-error { color: #9e2635; background: #FDECEE; border-radius: 12px; padding: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.member-list { margin-top: 10px; }
+.member-list .row { gap: 8px; }
+details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #184D38; padding: 8px 0; }
+.shop-history { max-height: min(40dvh, 330px); }
+.product-card { padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-alt); }
+.product-card p { font-size: 13px; margin: 5px 0; }
+.product-card .btn { width: 100%; }
