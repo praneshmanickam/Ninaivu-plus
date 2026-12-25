@@ -847,3 +847,22 @@ a { text-decoration: none; color: inherit; }
 .c-amber { color: var(--amber); }
 .c-crimson { color: var(--crimson); }
 .btn-primary .meta { color: #fff; }
+.phone { height: min(850px, calc(100dvh - 24px)); max-height: none; margin: 12px 0; }
+.alarm-card { border: 1px solid #C8DDD2; background: #EDF6F0; border-radius: 24px; padding: 18px; text-align: center; }
+.alarm-clock { width: 78px; height: 78px; margin: 3px auto; border-radius: 50%; background: #D7EADF; border: 1px solid #AAD0B9; display: grid; place-items: center; color: #184D38; }
+.alarm-clock .icon svg { width: 42px; height: 42px; stroke-width: 1.6; }
+.alarm-clock-small { width: 66px; height: 66px; }
+.alarm-clock-small .icon svg { width: 36px; height: 36px; }
+.alarm-time { font-size: clamp(34px, 10vw, 46px); line-height: 1.1; font-weight: 700; letter-spacing: -.04em; color: #184D38; }
+.alarm-name { font-size: 14px; color: #334D40; font-weight: 600; }
+.alarm-state { border-radius: 999px; background: #E0E0E0; color: #414141; padding: 5px 10px; font-weight: 600; font-size: 12px; }
+.alarm-state.enabled { background: #D2EADF; color: #184D38; }
+.voice-recorder { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0; }
+.voice-recorder .studio-dial { width: 76px; height: 76px; font-size: 13px; background: #247A5B; border-color: #247A5B; color: #fff; }
+.voice-recorder .studio-dial.rec { background: var(--crimson); border-color: var(--crimson); }
+.voice-recorder .studio-dial .icon svg { width: 25px; height: 25px; }
+.voice-preview { width: 100%; max-width: 100%; }
+.btn-whatsapp { background: #247A5B; border-color: #247A5B; color: white; }
+.btn-whatsapp:hover { background: #184D38; border-color: #184D38; color: white; }
+.bottom-nav { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+@media (max-width: 480px) { .phone { width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; margin: 0; box-shadow: none; } }
